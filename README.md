@@ -52,7 +52,7 @@ Once you've printed test sheets and scanned them to see the real strings
 
 ```js
 const TRIGGER_MAP = {
-  trap_kick: {
+  1: {
     label: 'Kick Drum',
     color: '#ff3b5c',
     power: 1.0, // 0..1, controls flash size/intensity
@@ -61,6 +61,13 @@ const TRIGGER_MAP = {
   // add your real scanned strings here, same shape
 };
 ```
+
+**Keep keys short.** A USB HID scanner "types" each character of a scan as
+a keystroke, so scan-to-sound latency is roughly proportional to key
+length (~14ms/character on typical hardware). A 1-2 character code scans
+in ~15-30ms; a 9-character one like `trap_kick` takes ~130ms+. The debug
+log's `(123ms)` figure is this typing time — if it's large, it's the
+scanner/code length, not the page.
 
 The four synths (`kickSynth`, `snareSynth`, `hatSynth`, `bassSynth`) are
 placeholders. To swap in real samples later, replace a synth with a

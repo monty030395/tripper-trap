@@ -12,7 +12,7 @@
 //    screen that they're running the latest code and not a cached copy.
 // ----------------------------------------------------------------------------
 
-const APP_VERSION = 'v0.2 · 2026-10-08 · lower scan latency';
+const APP_VERSION = 'v0.3 · 2026-11-10 · shorter trigger codes';
 document.getElementById('app-version').textContent = APP_VERSION;
 
 
@@ -66,31 +66,34 @@ const bassSynth = new Tone.MonoSynth({
 //
 //    TO ADD A NEW SCAN -> SOUND MAPPING:
 //    Just add another entry below with the real barcode string as the key.
-//    Placeholder codes here (trap_kick etc.) are what you'd type manually
-//    in dev mode until you've printed real barcodes and know what your
+//    Keep keys SHORT — a USB HID scanner "types" each character as a
+//    keystroke, so scan-to-sound latency is roughly proportional to key
+//    length (~14ms/char). A 1-2 char code is ~90% faster than a long one
+//    like `trap_kick`. These placeholders are what you'd type manually in
+//    dev mode until you've printed real barcodes and know what your
 //    scanner actually sends (check the debug log in the top-left corner).
 // ----------------------------------------------------------------------------
 
 const TRIGGER_MAP = {
-  trap_kick: {
+  1: {
     label: 'Kick Drum',
     color: '#ff3b5c',
     power: 1.0,
     sound: () => kickSynth.triggerAttackRelease('C1', '8n'),
   },
-  trap_snare: {
+  2: {
     label: 'Snare',
     color: '#ffd23f',
     power: 0.8,
     sound: () => snareSynth.triggerAttackRelease('8n'),
   },
-  trap_hat: {
+  3: {
     label: 'Hi-Hat',
     color: '#3fffc0',
     power: 0.35,
     sound: () => hatSynth.triggerAttackRelease('32n'),
   },
-  trap_bass: {
+  4: {
     label: 'Bass Stab',
     color: '#8c3fff',
     power: 0.9,
