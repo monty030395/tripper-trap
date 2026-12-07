@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tripper Trap — Wall Posters</title>
+  <style>
+    /* One barcode per A4 landscape page, for the real wall. Generated from wall.js. */
+    @page {
+      size: A4 landscape;
+      margin: 0;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: 'Courier New', monospace;
+      background: #888;
+      color: #111;
+    }
+
+    .poster {
+      width: 297mm;
+      height: 210mm;
+      margin: 10mm auto;
+      background: #fff;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 0 16mm 10mm;
+      break-after: page;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+
+    .poster:last-child { break-after: auto; }
+
+    .zone {
+      align-self: stretch;
+      margin: 0 -16mm 6mm;
+      height: 14mm;
+      padding: 0 16mm;
+      display: flex;
+      align-items: center;
+      background: var(--zone-color);
+      font-size: 16pt;
+      font-weight: bold;
+      letter-spacing: 0.15em;
+      color: #fff;
+      text-transform: uppercase;
+    }
+
+    .label {
+      font-size: 60pt;
+      font-weight: bold;
+      line-height: 1;
+      margin: 4mm 0 8mm;
+      text-align: center;
+    }
+
+    /* 99mm wide = 1.5mm per bar module plus quiet zones: big enough to aim at,
+       small enough for a hand-held laser to read from roughly a forearm away. */
+    .poster svg {
+      width: 99mm;
+      height: auto;
+    }
+
+    .hint {
+      margin-top: auto;
+      font-size: 18pt;
+      text-align: center;
+    }
+
+    .code {
+      position: absolute;
+      right: 16mm;
+      bottom: 6mm;
+      font-size: 9pt;
+      opacity: 0.5;
+    }
+
+    @media print {
+      body { background: #fff; }
+      .poster { margin: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main id="posters"></main>
+
+  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+  <script src="wall.js"></script>
+  <script>
+    const postersEl = document.getElementById('posters');
+
+    for (const zone of WALL.zones) {
+      for (const trig of zone.triggers) {
+        const poster = document.createElement('section');
+        poster.className = 'poster';
+        poster.style.setProperty('--zone-color', zone.color);
+
+        const zoneName = document.createElement('div');
+        zoneName.className = 'zone';
+        zoneName.textContent = zone.name;
+
+        const label = document.createElement('div');
+        label.className = 'label';
+        label.textContent = trig.label;
+
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+
+        const hint = document.createElement('div');
+        hint.className = 'hint';
+        hint.textContent = trig.stop ? 'Stops every drum loop and the held chord' : zone.hint;
+
+        const code = document.createElement('div');
+        code.className = 'code';
+        code.textContent = `code: ${trig.code}`;
+
+        poster.append(zoneName, label, svg, hint, code);
+        postersEl.appendChild(poster);
+
+        // 3 units per module with a 10-module quiet zone each side; CSS scales it to 99mm wide.
+        JsBarcode(svg, trig.code, {
+          format: 'CODE128',
+          lineColor: '#000',
+          width: 3,
+          height: 140,
+          margin: 30,
+          marginTop: 0,
+          marginBottom: 0,
+          displayValue: false,
+        });
+      }
+    }
+  </script>
+</body>
+</html>
