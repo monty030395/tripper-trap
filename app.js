@@ -12,7 +12,7 @@
 //    screen that they're running the latest code and not a cached copy.
 // ----------------------------------------------------------------------------
 
-const APP_VERSION = 'v0.6-spike · 2026-12-07 · every drum is a loop';
+const APP_VERSION = 'v0.7-spike · 2026-12-07 · bongo toms';
 document.getElementById('app-version').textContent = APP_VERSION;
 
 
@@ -49,14 +49,15 @@ function slot(synth, t, span = 0) {
 // Drum voice builders. Each call makes fresh synths, so scanned hits and every
 // loop get their own and never fight over start times.
 // level = dB offset for the whole voice; v = hit velocity, 0..1.
+// Toms are tuned and damped like bongos: higher pitch, a quick pitch drop, and a short ring.
 function tomVoice(note) {
   return (level) => {
     const tom = new Tone.MembraneSynth({
-      pitchDecay: 0.08,
-      octaves: 2.5,
-      envelope: { attack: 0.001, decay: 0.3, sustain: 0 },
+      pitchDecay: 0.012,
+      octaves: 1.6,
+      envelope: { attack: 0.001, decay: 0.14, sustain: 0 },
     }).connect(master);
-    tom.volume.value = -4 + level;
+    tom.volume.value = -6 + level;
     return (t, v = 1) => tom.triggerAttackRelease(note, '8n', slot(tom, t), v);
   };
 }
@@ -129,9 +130,9 @@ const DRUM_VOICES = {
     hat.volume.value = -18 + level;
     return (t, v = 1) => hat.triggerAttackRelease(250, '8n', slot(hat, t), v);
   },
-  lowTom: tomVoice('A2'),
-  midTom: tomVoice('C3'),
-  highTom: tomVoice('E3'),
+  lowTom: tomVoice('A3'),
+  midTom: tomVoice('D4'),
+  highTom: tomVoice('A4'),
   clave(level) {
     const clave = new Tone.Synth({
       oscillator: { type: 'triangle' },

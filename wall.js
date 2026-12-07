@@ -20,9 +20,10 @@ const WALL = {
         { code: '4', label: 'Clap', voice: 'clap', color: '#ffb13f', power: 0.75, pattern: '........X.......' },
         { code: '5', label: 'Closed Hat', voice: 'closedHat', color: '#fff27a', power: 0.3, pattern: '..X...X...X...X.' },
         { code: '6', label: 'Open Hat', voice: 'openHat', color: '#fff6b0', power: 0.45, pattern: 'x.X.x.X.x.X.x.X.' },
-        { code: '7', label: 'Low Tom', voice: 'lowTom', color: '#ff7a3f', power: 0.7, pattern: 'X.....X.....X...' },
-        { code: '8', label: 'Mid Tom', voice: 'midTom', color: '#ff8f57', power: 0.6, pattern: '...X.....X......' },
-        { code: '9', label: 'High Tom', voice: 'highTom', color: '#ffa570', power: 0.5, pattern: '.....X.....X..X.' },
+        // Toms play as bongos: High chatters, Mid answers, Low lands the open tones on beat 4 like a conga tumbao.
+        { code: '7', label: 'Low Tom', voice: 'lowTom', color: '#ff7a3f', power: 0.7, pattern: '......x.....X.X.' },
+        { code: '8', label: 'Mid Tom', voice: 'midTom', color: '#ff8f57', power: 0.6, pattern: '..X.......X..x..' },
+        { code: '9', label: 'High Tom', voice: 'highTom', color: '#ffa570', power: 0.5, pattern: 'X..xX.x.X..xX.x.' },
         { code: '0', label: 'Clave', voice: 'clave', color: '#ffe9c4', power: 0.35, pattern: 'X..x..x...x.x...' },
       ],
     },
