@@ -2,6 +2,10 @@
 // Codes are one digit or lowercase letter: fastest scan, no Shift key, and simultaneous scans can be split apart.
 // Zones are listed left to right as they hang on the wall; the screen mirrors that order.
 
+// Stops every drum loop and the held chord at once. Printed on both the Drums and the
+// Bass & Chords pages so there's always one within reach; it's the same code on each.
+const STOP_ALL = { code: 'x', label: 'Stop All', stop: true, color: '#ffffff', power: 0.6 };
+
 const WALL = {
   bpm: 140,
   key: 'A minor',
@@ -25,6 +29,7 @@ const WALL = {
         { code: '8', label: 'Mid Tom', voice: 'midTom', color: '#ff8f57', power: 0.6, pattern: '..X.......X..x..' },
         { code: '9', label: 'High Tom', voice: 'highTom', color: '#ffa570', power: 0.5, pattern: 'X..xX.x.X..xX.x.' },
         { code: '0', label: 'Clave', voice: 'clave', color: '#ffe9c4', power: 0.35, pattern: 'X..x..x...x.x...' },
+        STOP_ALL,
       ],
     },
     {
@@ -39,6 +44,7 @@ const WALL = {
         { code: 'g', label: 'G', bass: 'G1', chord: ['G3', 'B3', 'D4'] },
         { code: 'd', label: 'Dm', bass: 'D2', chord: ['F3', 'A3', 'D4'] },
         { code: 'e', label: 'Em', bass: 'E2', chord: ['G3', 'B3', 'E4'] },
+        STOP_ALL,
       ],
     },
     {

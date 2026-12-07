@@ -12,7 +12,7 @@
 //    screen that they're running the latest code and not a cached copy.
 // ----------------------------------------------------------------------------
 
-const APP_VERSION = 'v0.7-spike · 2026-12-07 · bongo toms';
+const APP_VERSION = 'v0.8-spike · 2026-12-07 · stop all';
 document.getElementById('app-version').textContent = APP_VERSION;
 
 
@@ -172,7 +172,7 @@ const playLead = voicePool(6, {
 
 // Chord pad: two sets of voices, swapped on every change, so the old chord's
 // release tail rings out instead of being cut off by the new chord.
-const CHORD_NOTES = Math.max(...WALL.zones.find((z) => z.id === 'chords').triggers.map((t) => t.chord.length));
+const CHORD_NOTES = Math.max(...WALL.zones.find((z) => z.id === 'chords').triggers.map((t) => t.chord?.length ?? 0));
 const padFilter = new Tone.Filter(2400, 'lowpass').connect(reverb);
 const padSets = [0, 1].map(() => Array.from({ length: CHORD_NOTES }, () => {
   const voice = new Tone.Synth({
@@ -185,16 +185,21 @@ const padSets = [0, 1].map(() => Array.from({ length: CHORD_NOTES }, () => {
 let nextPadSet = 0;
 let heldChord = null; // { code, label, color, voices } while a chord is ringing
 
+function releaseChord(t) {
+  if (!heldChord) return;
+  heldChord.voices.forEach((voice) => voice.triggerRelease(slot(voice, t)));
+  bass.triggerRelease(slot(bass, t));
+  heldChord = null;
+}
+
 // A chord rings until the same chord is scanned again, or another chord replaces it.
 function playChord(trig, color, t) {
-  const previous = heldChord;
-  previous?.voices.forEach((voice) => voice.triggerRelease(slot(voice, t)));
-
-  if (previous?.code === trig.code) {
-    bass.triggerRelease(slot(bass, t));
-    heldChord = null;
+  if (heldChord?.code === trig.code) {
+    releaseChord(t);
     return 'off';
   }
+  // Changing chord: let the old pad ring out; the bass just slides to the new note below.
+  heldChord?.voices.forEach((voice) => voice.triggerRelease(slot(voice, t)));
 
   const voices = padSets[nextPadSet];
   nextPadSet = 1 - nextPadSet;
@@ -205,6 +210,7 @@ function playChord(trig, color, t) {
 }
 
 function soundFor(zone, trig) {
+  if (trig.stop) return stopAll;
   if (zone.id === 'drums') return makeLoop(zone, trig);
   if (zone.id === 'chords') return (t) => playChord(trig, zone.color, t);
   return (t) => playLead(trig.note, '8n', t);
@@ -278,6 +284,13 @@ function toggleLoop(loop, t) {
   return loop.on ? 'on' : 'off';
 }
 
+// The panic button: drops every loop and the held chord. Hits already queued (under 0.1s) still play.
+function stopAll(t) {
+  for (const loop of loops) loop.on = false;
+  releaseChord(t);
+  return 'everything off';
+}
+
 function startClock() {
   gridStart = Tone.now() + 0.05;
   nextStep = 0;
@@ -299,7 +312,7 @@ for (const zone of WALL.zones) {
   const last = zone.triggers.length - 1;
   zone.triggers.forEach((trig, i) => {
     TRIGGER_MAP[trig.code] = {
-      label: `${trig.label} (${zone.name})`,
+      label: trig.stop ? trig.label : `${trig.label} (${zone.name})`,
       color: trig.color ?? zone.color,
       power: trig.power ?? ZONE_POWER[zone.id],
       x: ZONE_X[zone.id],
@@ -371,7 +384,11 @@ document.addEventListener('keydown', (e) => {
   if (isIgnorableTarget(e.target)) return;
   if (e.ctrlKey || e.altKey || e.metaKey) return;
 
-  if (e.key === 'Enter') {
+  if (e.key === 'Escape') {
+    // Same as scanning Stop All, for whoever's at the laptop.
+    scanBuffer = '';
+    handleScan(STOP_ALL.code, 0);
+  } else if (e.key === 'Enter') {
     submitScan(scanBuffer);
   } else if (e.key === 'Backspace') {
     scanBuffer = scanBuffer.slice(0, -1);
