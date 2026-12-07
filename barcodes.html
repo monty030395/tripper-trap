@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tripper Trap — Test Barcode Sheet</title>
+  <title>Tripper Trap — Wall Test Sheet</title>
   <style>
     * { box-sizing: border-box; }
 
@@ -15,7 +15,7 @@
       padding: 24px;
     }
 
-    header {
+    header, .zone {
       max-width: 900px;
       margin: 0 auto 24px;
     }
@@ -45,34 +45,33 @@
       background: #333;
     }
 
+    .zone h2 {
+      margin: 0 0 12px;
+      padding-left: 12px;
+      border-left: 10px solid var(--zone-color);
+      letter-spacing: 0.08rem;
+    }
+
     .grid {
-      max-width: 900px;
-      margin: 0 auto;
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 20px;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
     }
 
     .card {
       background: #fff;
       border: 1px solid #ccc;
+      border-top: 6px solid var(--zone-color);
       border-radius: 8px;
-      padding: 20px;
+      padding: 14px;
       text-align: center;
-      page-break-inside: avoid;
       break-inside: avoid;
     }
 
     .card .label {
-      font-size: 1.1rem;
+      font-size: 1.3rem;
       font-weight: bold;
-      margin-bottom: 2px;
-    }
-
-    .card .sound-name {
-      font-size: 0.85rem;
-      opacity: 0.6;
-      margin-bottom: 12px;
+      margin-bottom: 8px;
     }
 
     .card svg {
@@ -80,7 +79,7 @@
     }
 
     .card .code-text {
-      font-size: 0.8rem;
+      font-size: 0.75rem;
       opacity: 0.5;
       margin-top: 4px;
     }
@@ -93,8 +92,14 @@
       #print-btn {
         display: none;
       }
+      .zone + .zone {
+        break-before: page;
+      }
       .card {
         border: 1px solid #999;
+        border-top: 6px solid var(--zone-color);
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
       }
     }
   </style>
@@ -102,54 +107,65 @@
 <body>
 
   <header>
-    <h1>TRIPPER TRAP — TEST BARCODE SHEET</h1>
+    <h1>TRIPPER TRAP — WALL TEST SHEET</h1>
     <p>
-      Print this page, then scan each code with the USB scanner to test
-      triggers. These encode the placeholder strings from <code>TRIGGER_MAP</code>
-      in <code>app.js</code> — swap in your own strings/artwork once you've
-      designed real event barcodes.
+      Three zones at 140 BPM in A minor. Each zone prints on its own page:
+      tape them up left to right (Drums, Bass &amp; Chords, Melody) to fake
+      the wall. Generated from <code>wall.js</code>, so it always matches the app.
     </p>
     <button id="print-btn" onclick="window.print()">Print this sheet</button>
   </header>
 
-  <div class="grid">
-    <div class="card">
-      <div class="label">KICK</div>
-      <div class="sound-name">code: 1</div>
-      <svg class="barcode" data-code="1"></svg>
-    </div>
-    <div class="card">
-      <div class="label">SNARE</div>
-      <div class="sound-name">code: 2</div>
-      <svg class="barcode" data-code="2"></svg>
-    </div>
-    <div class="card">
-      <div class="label">HI-HAT</div>
-      <div class="sound-name">code: 3</div>
-      <svg class="barcode" data-code="3"></svg>
-    </div>
-    <div class="card">
-      <div class="label">BASS STAB</div>
-      <div class="sound-name">code: 4</div>
-      <svg class="barcode" data-code="4"></svg>
-    </div>
-  </div>
+  <main id="wall"></main>
 
   <!-- JsBarcode from CDN, no build step — same philosophy as the main app -->
   <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+  <script src="wall.js"></script>
   <script>
-    document.querySelectorAll('.barcode').forEach((svg) => {
-      const code = svg.dataset.code;
-      JsBarcode(svg, code, {
-        format: 'CODE128',
-        lineColor: '#000',
-        width: 2.5,
-        height: 70,
-        displayValue: true,
-        fontSize: 14,
-        margin: 10,
-      });
-    });
+    const wallEl = document.getElementById('wall');
+
+    for (const zone of WALL.zones) {
+      const section = document.createElement('section');
+      section.className = 'zone';
+      section.style.setProperty('--zone-color', zone.color);
+
+      const heading = document.createElement('h2');
+      heading.textContent = zone.name;
+      section.appendChild(heading);
+
+      const grid = document.createElement('div');
+      grid.className = 'grid';
+
+      for (const trig of zone.triggers) {
+        const card = document.createElement('div');
+        card.className = 'card';
+
+        const label = document.createElement('div');
+        label.className = 'label';
+        label.textContent = trig.label;
+
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+
+        const codeText = document.createElement('div');
+        codeText.className = 'code-text';
+        codeText.textContent = `code: ${trig.code}`;
+
+        card.append(label, svg, codeText);
+        grid.appendChild(card);
+
+        JsBarcode(svg, trig.code, {
+          format: 'CODE128',
+          lineColor: '#000',
+          width: 3,
+          height: 70,
+          displayValue: false,
+          margin: 10,
+        });
+      }
+
+      section.appendChild(grid);
+      wallEl.appendChild(section);
+    }
   </script>
 </body>
 </html>

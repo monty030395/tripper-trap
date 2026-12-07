@@ -12,12 +12,12 @@
 //    screen that they're running the latest code and not a cached copy.
 // ----------------------------------------------------------------------------
 
-const APP_VERSION = 'v0.3 · 2026-11-10 · shorter trigger codes';
+const APP_VERSION = 'v0.4-spike · 2026-12-07 · 140 BPM trance wall';
 document.getElementById('app-version').textContent = APP_VERSION;
 
 
 // ----------------------------------------------------------------------------
-// 1. SYNTHS (placeholders — swap trigger() bodies for sample playback later)
+// 1. CLOCK + SYNTHS (placeholders — swap for sample playback later)
 // ----------------------------------------------------------------------------
 
 // Tone.js schedules every sound 100ms in the future by default ("lookAhead"),
@@ -25,81 +25,172 @@ document.getElementById('app-version').textContent = APP_VERSION;
 // so a scan plays the moment it arrives.
 Tone.context.lookAhead = 0;
 
-const kickSynth = new Tone.MembraneSynth({
-  pitchDecay: 0.05,
-  octaves: 6,
-  envelope: { attack: 0.001, decay: 0.4, sustain: 0 },
-}).toDestination();
+// Must be set before building effects: tempo-relative times like '8n.' convert to seconds at construction.
+Tone.Transport.bpm.value = WALL.bpm;
 
-const snareSynth = new Tone.NoiseSynth({
+// Scans snap to the next step of this grid so players land on the beat (null = play instantly).
+const QUANTIZE = '16n';
+
+// Two scanners firing together interleave keystrokes; one-char codes let us split them back apart.
+const MAX_SIMULTANEOUS = 4;
+
+const master = new Tone.Limiter(-1).toDestination();
+const reverb = new Tone.Reverb({ decay: 2.4, wet: 0.3 }).connect(master);
+const leadDelay = new Tone.PingPongDelay({ delayTime: '8n.', feedback: 0.3, wet: 0.25 }).connect(reverb);
+
+const kick = new Tone.MembraneSynth({
+  pitchDecay: 0.03,
+  octaves: 6,
+  envelope: { attack: 0.001, decay: 0.35, sustain: 0 },
+}).connect(master);
+
+const hardKickDrive = new Tone.Distortion(0.5).connect(master);
+const hardKick = new Tone.MembraneSynth({
+  pitchDecay: 0.05,
+  octaves: 8,
+  envelope: { attack: 0.001, decay: 0.5, sustain: 0 },
+}).connect(hardKickDrive);
+hardKick.volume.value = -6;
+
+const snareNoise = new Tone.NoiseSynth({
+  noise: { type: 'white' },
+  envelope: { attack: 0.001, decay: 0.18, sustain: 0 },
+}).connect(master);
+snareNoise.volume.value = -6;
+const snareBody = new Tone.MembraneSynth({
+  pitchDecay: 0.01,
+  octaves: 2,
+  envelope: { attack: 0.001, decay: 0.12, sustain: 0 },
+}).connect(master);
+snareBody.volume.value = -8;
+
+const clapFilter = new Tone.Filter(1200, 'bandpass').connect(reverb);
+const clap = new Tone.NoiseSynth({
   noise: { type: 'white' },
   envelope: { attack: 0.001, decay: 0.2, sustain: 0 },
-}).toDestination();
+}).connect(clapFilter);
+clap.volume.value = 2;
 
-const hatSynth = new Tone.MetalSynth({
-  envelope: { attack: 0.001, decay: 0.1, release: 0.01 },
-  harmonicity: 5.1,
-  modulationIndex: 32,
-  resonance: 4000,
-  octaves: 1.5,
-}).toDestination();
-hatSynth.volume.value = -12;
+const hatOptions = { harmonicity: 5.1, modulationIndex: 32, resonance: 4000, octaves: 1.5 };
+const closedHat = new Tone.MetalSynth({
+  ...hatOptions,
+  envelope: { attack: 0.001, decay: 0.05, release: 0.01 },
+}).connect(master);
+closedHat.volume.value = -16;
+const openHat = new Tone.MetalSynth({
+  ...hatOptions,
+  envelope: { attack: 0.001, decay: 0.35, release: 0.1 },
+}).connect(master);
+openHat.volume.value = -18;
 
-const bassSynth = new Tone.MonoSynth({
-  oscillator: { type: 'sawtooth' },
-  envelope: { attack: 0.01, decay: 0.3, sustain: 0.4, release: 0.4 },
-  filterEnvelope: {
-    attack: 0.01, decay: 0.2, sustain: 0.3, baseFrequency: 200, octaves: 3,
-  },
-}).toDestination();
+const tom = new Tone.MembraneSynth({
+  pitchDecay: 0.08,
+  octaves: 2.5,
+  envelope: { attack: 0.001, decay: 0.3, sustain: 0 },
+}).connect(master);
+tom.volume.value = -4;
 
+const clave = new Tone.Synth({
+  oscillator: { type: 'triangle' },
+  envelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.01 },
+}).connect(master);
+clave.volume.value = -10;
 
-// ----------------------------------------------------------------------------
-// 2. TRIGGER MAP — the heart of the installation.
-//
-//    Key   = exact string a barcode scan produces (case-sensitive, no
-//            trailing whitespace — the scan buffer is trimmed before lookup).
-//    label = human-readable name, shown in the debug log.
-//    color = CSS color used for this trigger's visual flash.
-//    power = 0..1, controls flash size/intensity (bigger sound = bigger hit).
-//    sound = function that fires the Tone.js trigger.
-//
-//    TO ADD A NEW SCAN -> SOUND MAPPING:
-//    Just add another entry below with the real barcode string as the key.
-//    Keep keys SHORT — a USB HID scanner "types" each character as a
-//    keystroke, so scan-to-sound latency is roughly proportional to key
-//    length (~14ms/char). A 1-2 char code is ~90% faster than a long one
-//    like `trap_kick`. These placeholders are what you'd type manually in
-//    dev mode until you've printed real barcodes and know what your
-//    scanner actually sends (check the debug log in the top-left corner).
-// ----------------------------------------------------------------------------
+const bass = new Tone.MonoSynth({
+  oscillator: { type: 'fatsawtooth', count: 2, spread: 20 },
+  envelope: { attack: 0.005, decay: 0.25, sustain: 0.3, release: 0.15 },
+  filterEnvelope: { attack: 0.005, decay: 0.2, sustain: 0.3, baseFrequency: 150, octaves: 3.5 },
+}).connect(master);
+bass.volume.value = -8;
 
-const TRIGGER_MAP = {
-  1: {
-    label: 'Kick Drum',
-    color: '#ff3b5c',
-    power: 1.0,
-    sound: () => kickSynth.triggerAttackRelease('C1', '8n'),
+// Single-voice synths throw if restarted at the exact same time, which happens when two players land on the same 16th.
+const lastStart = new Map();
+function slot(synth, t, span = 0) {
+  const safe = Math.max(t, (lastStart.get(synth) ?? -Infinity) + 0.001);
+  lastStart.set(synth, safe + span);
+  return safe;
+}
+
+// Round-robin Synths instead of Tone.PolySynth: with lookAhead 0, PolySynth plays future notes late and unevenly.
+function voicePool(size, options, destination, volume) {
+  const voices = Array.from({ length: size }, () => {
+    const voice = new Tone.Synth(options).connect(destination);
+    voice.volume.value = volume;
+    return voice;
+  });
+  let next = 0;
+  return (note, duration, t) => {
+    const voice = voices[next];
+    next = (next + 1) % size;
+    voice.triggerAttackRelease(note, duration, slot(voice, t));
+  };
+}
+
+const playChordNote = voicePool(9, {
+  oscillator: { type: 'fatsawtooth', count: 3, spread: 30 },
+  envelope: { attack: 0.005, decay: 0.3, sustain: 0.2, release: 0.3 },
+}, reverb, -16);
+
+const playLead = voicePool(6, {
+  oscillator: { type: 'fatsawtooth', count: 3, spread: 40 },
+  envelope: { attack: 0.005, decay: 0.2, sustain: 0.35, release: 0.3 },
+}, leadDelay, -14);
+
+const DRUMS = {
+  kick: (t) => kick.triggerAttackRelease('A1', '8n', slot(kick, t)),
+  hardKick: (t) => hardKick.triggerAttackRelease('A1', '8n', slot(hardKick, t)),
+  snare: (t) => {
+    snareNoise.triggerAttackRelease('16n', slot(snareNoise, t));
+    snareBody.triggerAttackRelease('G3', '16n', slot(snareBody, t));
   },
-  2: {
-    label: 'Snare',
-    color: '#ffd23f',
-    power: 0.8,
-    sound: () => snareSynth.triggerAttackRelease('8n'),
+  // Three bursts a few ms apart is what makes a clap sound like hands, not hiss.
+  clap: (t) => {
+    const start = slot(clap, t, 0.022);
+    [0, 0.011, 0.022].forEach((offset) => clap.triggerAttackRelease('32n', start + offset));
   },
-  3: {
-    label: 'Hi-Hat',
-    color: '#3fffc0',
-    power: 0.35,
-    sound: () => hatSynth.triggerAttackRelease('32n'),
-  },
-  4: {
-    label: 'Bass Stab',
-    color: '#8c3fff',
-    power: 0.9,
-    sound: () => bassSynth.triggerAttackRelease('C2', '8n'),
-  },
+  closedHat: (t) => closedHat.triggerAttackRelease(250, '32n', slot(closedHat, t)),
+  openHat: (t) => openHat.triggerAttackRelease(250, '8n', slot(openHat, t)),
+  lowTom: (t) => tom.triggerAttackRelease('A2', '8n', slot(tom, t)),
+  midTom: (t) => tom.triggerAttackRelease('C3', '8n', slot(tom, t)),
+  highTom: (t) => tom.triggerAttackRelease('E3', '8n', slot(tom, t)),
+  clave: (t) => clave.triggerAttackRelease('E7', '32n', slot(clave, t)),
 };
+
+function soundFor(zone, trig) {
+  if (zone.id === 'drums') return DRUMS[trig.voice];
+  if (zone.id === 'chords') {
+    return (t) => {
+      bass.triggerAttackRelease(trig.bass, '8n', slot(bass, t));
+      trig.chord.forEach((note) => playChordNote(note, '8n', t));
+    };
+  }
+  return (t) => playLead(trig.note, '8n', t);
+}
+
+
+// ----------------------------------------------------------------------------
+// 2. TRIGGER MAP — built from WALL in wall.js; change the wall there.
+// ----------------------------------------------------------------------------
+
+// Where each zone's flashes burst on screen, mirroring the wall left to right.
+const ZONE_X = { drums: 0.2, chords: 0.5, melody: 0.8 };
+const ZONE_POWER = { drums: 0.7, chords: 0.85, melody: 0.55 };
+
+const TRIGGER_MAP = {};
+for (const zone of WALL.zones) {
+  const last = zone.triggers.length - 1;
+  zone.triggers.forEach((trig, i) => {
+    TRIGGER_MAP[trig.code] = {
+      label: `${trig.label} (${zone.name})`,
+      color: trig.color ?? zone.color,
+      power: trig.power ?? ZONE_POWER[zone.id],
+      x: ZONE_X[zone.id],
+      // Higher melody notes burst higher up the screen.
+      y: zone.id === 'melody' ? 0.8 - 0.6 * (i / last) : 0.5,
+      sound: soundFor(zone, trig),
+    };
+  });
+}
 
 // Fallback visual/behaviour for a scanned code with no mapping entry.
 const UNMAPPED = {
@@ -118,6 +209,7 @@ const audioGateBtn = document.getElementById('audio-gate-btn');
 
 audioGateBtn.addEventListener('click', async () => {
   await Tone.start();
+  Tone.Transport.start();
   audioGate.classList.add('hidden');
 });
 
@@ -185,25 +277,36 @@ devSendBtn.addEventListener('click', () => submitScan(devInput.value));
 
 
 // ----------------------------------------------------------------------------
-// 5. SCAN HANDLING — look up the mapping, fire sound + visual, log it
+// 5. SCAN HANDLING — look up each code, schedule sound + visual on the grid
 // ----------------------------------------------------------------------------
 
-function handleScan(code, typingMs) {
-  const mapping = TRIGGER_MAP[code];
-  const matched = Boolean(mapping);
+function scanTime() {
+  if (!QUANTIZE || Tone.Transport.state !== 'started') return Tone.now();
+  return Tone.Transport.nextSubdivision(QUANTIZE);
+}
 
-  if (matched) {
+function handleScan(text, typingMs) {
+  // Caps Lock flips a scanner's letters, so match case-insensitively.
+  const codes = [...text.toLowerCase()];
+  const allMapped = codes.length <= MAX_SIMULTANEOUS && codes.every((c) => TRIGGER_MAP[c]);
+
+  if (!allMapped) {
+    flash(UNMAPPED.color, UNMAPPED.power);
+    logScan(text, false, UNMAPPED.label, typingMs);
+    return;
+  }
+
+  const time = scanTime();
+  for (const code of codes) {
+    const mapping = TRIGGER_MAP[code];
     try {
-      mapping.sound();
+      mapping.sound(time);
     } catch (err) {
       console.error('Trigger sound failed for', code, err);
     }
-    flash(mapping.color, mapping.power);
-  } else {
-    flash(UNMAPPED.color, UNMAPPED.power);
+    Tone.Draw.schedule(() => flash(mapping.color, mapping.power, mapping.x, mapping.y), time);
+    logScan(code, true, mapping.label, typingMs);
   }
-
-  logScan(code, matched, matched ? mapping.label : UNMAPPED.label, typingMs);
 }
 
 
@@ -239,7 +342,7 @@ function logScan(code, matched, label, typingMs) {
 
 
 // ----------------------------------------------------------------------------
-// 7. VISUAL FEEDBACK — full-screen canvas flash/pulse per trigger
+// 7. VISUAL FEEDBACK — flashes per trigger, plus a beat pulse to play along to
 // ----------------------------------------------------------------------------
 
 const canvas = document.getElementById('visual-canvas');
@@ -255,22 +358,50 @@ resizeCanvas();
 // Active flashes: each is a burst that grows and fades over its lifetime.
 let flashes = [];
 
-function flash(color, power = 0.6) {
+// x, y = burst centre as a fraction of the screen.
+function flash(color, power = 0.6, x = 0.5, y = 0.5) {
   flashes.push({
     color,
     power,
+    x,
+    y,
     start: performance.now(),
     duration: 220 + power * 380, // stronger hits linger a bit longer
   });
 }
 
-function drawFrame(now) {
+// Read straight off the clock each frame, so the pulse can't drift from the grid scans snap to.
+function drawBeat() {
+  const running = Tone.Transport.state === 'started';
+  const beats = Tone.Transport.ticks / Tone.Transport.PPQ;
+  const beat = running ? Math.floor(beats) % 4 : -1;
+  const fade = running ? Math.max(0, 1 - (beats % 1) * 2.5) : 0;
+
+  ctx.strokeStyle = `rgba(255, 255, 255, ${0.12 * fade * (beat === 0 ? 1.6 : 1)})`;
+  ctx.lineWidth = 12;
+  ctx.strokeRect(6, 6, canvas.width - 12, canvas.height - 12);
+
+  const spacing = 28;
+  const x0 = canvas.width / 2 - spacing * 1.5;
+  const y = canvas.height - 40;
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = i === beat ? `rgba(255, 255, 255, ${0.35 + 0.65 * fade})` : 'rgba(255, 255, 255, 0.15)';
+    ctx.beginPath();
+    ctx.arc(x0 + i * spacing, y, i === 0 ? 8 : 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawFrame() {
+  // Re-arm first: an exception mid-draw must not freeze the visuals for the rest of the night.
+  requestAnimationFrame(drawFrame);
+  // Same clock as flash(): rAF's frame timestamp can predate a flash added this frame.
+  const now = performance.now();
+
   ctx.fillStyle = 'rgba(0, 0, 0, 1)';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  const cx = canvas.width / 2;
-  const cy = canvas.height / 2;
-  const maxRadius = Math.hypot(cx, cy);
+  const maxRadius = Math.hypot(canvas.width, canvas.height) / 2;
 
   flashes = flashes.filter((f) => now - f.start < f.duration);
 
@@ -278,6 +409,8 @@ function drawFrame(now) {
     const t = (now - f.start) / f.duration; // 0 -> 1 over lifetime
     const alpha = (1 - t) * (0.35 + f.power * 0.65);
     const radius = maxRadius * (0.15 + t * (0.5 + f.power * 0.6));
+    const cx = f.x * canvas.width;
+    const cy = f.y * canvas.height;
 
     const gradient = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
     gradient.addColorStop(0, withAlpha(f.color, alpha));
@@ -293,7 +426,7 @@ function drawFrame(now) {
     }
   }
 
-  requestAnimationFrame(drawFrame);
+  drawBeat();
 }
 requestAnimationFrame(drawFrame);
 
