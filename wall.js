@@ -1,5 +1,6 @@
 // The barcode wall, shared by the app (index.html) and the printable sheet (barcodes.html).
 // Codes are one digit or lowercase letter: fastest scan, no Shift key, and simultaneous scans can be split apart.
+// Zones are listed left to right as they hang on the wall; the screen mirrors that order.
 
 const WALL = {
   bpm: 140,
@@ -8,6 +9,7 @@ const WALL = {
     {
       id: 'drums',
       name: 'Drums',
+      hint: 'One hit per scan',
       color: '#ff3b5c',
       triggers: [
         { code: '1', label: 'Kick', voice: 'kick', color: '#ff3b5c', power: 1.0 },
@@ -23,8 +25,23 @@ const WALL = {
       ],
     },
     {
+      id: 'loops',
+      name: 'Drum Loops',
+      hint: 'Scan to start a loop, scan again to drop it',
+      color: '#3f8cff',
+      // One bar of 16th notes: X = accented hit, x = soft hit, . = rest. Loops stay locked to the bar.
+      triggers: [
+        { code: 'b', label: 'Kick Loop', voice: 'kick', pattern: 'X...X...X...X...' },
+        { code: 'w', label: 'Offbeat Hat', voice: 'openHat', pattern: '..X...X...X...X.' },
+        { code: 'x', label: 'Hat Roll', voice: 'closedHat', pattern: 'xxXxxxXxxxXxxxXx' },
+        { code: 'y', label: 'Clap Loop', voice: 'clap', pattern: '....X.......X...' },
+        { code: 'z', label: 'Bounce Perc', voice: 'clave', pattern: 'X..x..x.X..x..x.' },
+      ],
+    },
+    {
       id: 'chords',
       name: 'Bass & Chords',
+      hint: 'Rings until you scan it again or scan another chord',
       color: '#8c3fff',
       triggers: [
         { code: 'a', label: 'Am', bass: 'A1', chord: ['A3', 'C4', 'E4'] },
@@ -38,6 +55,7 @@ const WALL = {
     {
       id: 'melody',
       name: 'Melody',
+      hint: 'One note per scan, low to high',
       color: '#3fffc0',
       triggers: ['A4', 'B4', 'C5', 'D5', 'E5', 'F5', 'G5', 'A5', 'B5', 'C6', 'D6', 'E6', 'F6', 'G6', 'A6']
         .map((note, i) => ({ code: 'hijklmnopqrstuv'[i], label: note, note })),

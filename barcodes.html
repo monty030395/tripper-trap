@@ -46,10 +46,15 @@
     }
 
     .zone h2 {
-      margin: 0 0 12px;
+      margin: 0 0 4px;
       padding-left: 12px;
       border-left: 10px solid var(--zone-color);
       letter-spacing: 0.08rem;
+    }
+
+    .zone .hint {
+      margin: 0 0 12px 22px;
+      opacity: 0.7;
     }
 
     .grid {
@@ -108,11 +113,7 @@
 
   <header>
     <h1>TRIPPER TRAP — WALL TEST SHEET</h1>
-    <p>
-      Three zones at 140 BPM in A minor. Each zone prints on its own page:
-      tape them up left to right (Drums, Bass &amp; Chords, Melody) to fake
-      the wall. Generated from <code>wall.js</code>, so it always matches the app.
-    </p>
+    <p id="intro"></p>
     <button id="print-btn" onclick="window.print()">Print this sheet</button>
   </header>
 
@@ -124,6 +125,11 @@
   <script>
     const wallEl = document.getElementById('wall');
 
+    document.getElementById('intro').textContent =
+      `${WALL.zones.length} zones at ${WALL.bpm} BPM in ${WALL.key}. Each zone prints on its own page: ` +
+      `tape them up left to right (${WALL.zones.map((z) => z.name).join(', ')}) to fake the wall. ` +
+      'Generated from wall.js, so it always matches the app.';
+
     for (const zone of WALL.zones) {
       const section = document.createElement('section');
       section.className = 'zone';
@@ -132,6 +138,11 @@
       const heading = document.createElement('h2');
       heading.textContent = zone.name;
       section.appendChild(heading);
+
+      const hint = document.createElement('p');
+      hint.className = 'hint';
+      hint.textContent = zone.hint;
+      section.appendChild(hint);
 
       const grid = document.createElement('div');
       grid.className = 'grid';

@@ -12,7 +12,7 @@
 //    screen that they're running the latest code and not a cached copy.
 // ----------------------------------------------------------------------------
 
-const APP_VERSION = 'v0.4-spike · 2026-12-07 · 140 BPM trance wall';
+const APP_VERSION = 'v0.5-spike · 2026-12-07 · held chords + drum loops';
 document.getElementById('app-version').textContent = APP_VERSION;
 
 
@@ -38,71 +38,6 @@ const master = new Tone.Limiter(-1).toDestination();
 const reverb = new Tone.Reverb({ decay: 2.4, wet: 0.3 }).connect(master);
 const leadDelay = new Tone.PingPongDelay({ delayTime: '8n.', feedback: 0.3, wet: 0.25 }).connect(reverb);
 
-const kick = new Tone.MembraneSynth({
-  pitchDecay: 0.03,
-  octaves: 6,
-  envelope: { attack: 0.001, decay: 0.35, sustain: 0 },
-}).connect(master);
-
-const hardKickDrive = new Tone.Distortion(0.5).connect(master);
-const hardKick = new Tone.MembraneSynth({
-  pitchDecay: 0.05,
-  octaves: 8,
-  envelope: { attack: 0.001, decay: 0.5, sustain: 0 },
-}).connect(hardKickDrive);
-hardKick.volume.value = -6;
-
-const snareNoise = new Tone.NoiseSynth({
-  noise: { type: 'white' },
-  envelope: { attack: 0.001, decay: 0.18, sustain: 0 },
-}).connect(master);
-snareNoise.volume.value = -6;
-const snareBody = new Tone.MembraneSynth({
-  pitchDecay: 0.01,
-  octaves: 2,
-  envelope: { attack: 0.001, decay: 0.12, sustain: 0 },
-}).connect(master);
-snareBody.volume.value = -8;
-
-const clapFilter = new Tone.Filter(1200, 'bandpass').connect(reverb);
-const clap = new Tone.NoiseSynth({
-  noise: { type: 'white' },
-  envelope: { attack: 0.001, decay: 0.2, sustain: 0 },
-}).connect(clapFilter);
-clap.volume.value = 2;
-
-const hatOptions = { harmonicity: 5.1, modulationIndex: 32, resonance: 4000, octaves: 1.5 };
-const closedHat = new Tone.MetalSynth({
-  ...hatOptions,
-  envelope: { attack: 0.001, decay: 0.05, release: 0.01 },
-}).connect(master);
-closedHat.volume.value = -16;
-const openHat = new Tone.MetalSynth({
-  ...hatOptions,
-  envelope: { attack: 0.001, decay: 0.35, release: 0.1 },
-}).connect(master);
-openHat.volume.value = -18;
-
-const tom = new Tone.MembraneSynth({
-  pitchDecay: 0.08,
-  octaves: 2.5,
-  envelope: { attack: 0.001, decay: 0.3, sustain: 0 },
-}).connect(master);
-tom.volume.value = -4;
-
-const clave = new Tone.Synth({
-  oscillator: { type: 'triangle' },
-  envelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.01 },
-}).connect(master);
-clave.volume.value = -10;
-
-const bass = new Tone.MonoSynth({
-  oscillator: { type: 'fatsawtooth', count: 2, spread: 20 },
-  envelope: { attack: 0.005, decay: 0.25, sustain: 0.3, release: 0.15 },
-  filterEnvelope: { attack: 0.005, decay: 0.2, sustain: 0.3, baseFrequency: 150, octaves: 3.5 },
-}).connect(master);
-bass.volume.value = -8;
-
 // Single-voice synths throw if restarted at the exact same time, which happens when two players land on the same 16th.
 const lastStart = new Map();
 function slot(synth, t, span = 0) {
@@ -110,6 +45,112 @@ function slot(synth, t, span = 0) {
   lastStart.set(synth, safe + span);
   return safe;
 }
+
+// Drum voice builders. Each call makes fresh synths, so scanned hits and every
+// loop get their own and never fight over start times.
+// level = dB offset for the whole voice; v = hit velocity, 0..1.
+function tomVoice(note) {
+  return (level) => {
+    const tom = new Tone.MembraneSynth({
+      pitchDecay: 0.08,
+      octaves: 2.5,
+      envelope: { attack: 0.001, decay: 0.3, sustain: 0 },
+    }).connect(master);
+    tom.volume.value = -4 + level;
+    return (t, v = 1) => tom.triggerAttackRelease(note, '8n', slot(tom, t), v);
+  };
+}
+
+const hatOptions = { harmonicity: 5.1, modulationIndex: 32, resonance: 4000, octaves: 1.5 };
+
+const DRUM_VOICES = {
+  kick(level) {
+    const kick = new Tone.MembraneSynth({
+      pitchDecay: 0.03,
+      octaves: 6,
+      envelope: { attack: 0.001, decay: 0.35, sustain: 0 },
+    }).connect(master);
+    kick.volume.value = level;
+    return (t, v = 1) => kick.triggerAttackRelease('A1', '8n', slot(kick, t), v);
+  },
+  hardKick(level) {
+    const drive = new Tone.Distortion(0.5).connect(master);
+    const kick = new Tone.MembraneSynth({
+      pitchDecay: 0.05,
+      octaves: 8,
+      envelope: { attack: 0.001, decay: 0.5, sustain: 0 },
+    }).connect(drive);
+    kick.volume.value = -6 + level;
+    return (t, v = 1) => kick.triggerAttackRelease('A1', '8n', slot(kick, t), v);
+  },
+  snare(level) {
+    const noise = new Tone.NoiseSynth({
+      noise: { type: 'white' },
+      envelope: { attack: 0.001, decay: 0.18, sustain: 0 },
+    }).connect(master);
+    noise.volume.value = -6 + level;
+    const body = new Tone.MembraneSynth({
+      pitchDecay: 0.01,
+      octaves: 2,
+      envelope: { attack: 0.001, decay: 0.12, sustain: 0 },
+    }).connect(master);
+    body.volume.value = -8 + level;
+    return (t, v = 1) => {
+      noise.triggerAttackRelease('16n', slot(noise, t), v);
+      body.triggerAttackRelease('G3', '16n', slot(body, t), v);
+    };
+  },
+  // Three bursts a few ms apart is what makes a clap sound like hands, not hiss.
+  clap(level) {
+    const filter = new Tone.Filter(1200, 'bandpass').connect(reverb);
+    const clap = new Tone.NoiseSynth({
+      noise: { type: 'white' },
+      envelope: { attack: 0.001, decay: 0.2, sustain: 0 },
+    }).connect(filter);
+    clap.volume.value = 2 + level;
+    return (t, v = 1) => {
+      const start = slot(clap, t, 0.022);
+      [0, 0.011, 0.022].forEach((offset) => clap.triggerAttackRelease('32n', start + offset, v));
+    };
+  },
+  closedHat(level) {
+    const hat = new Tone.MetalSynth({
+      ...hatOptions,
+      envelope: { attack: 0.001, decay: 0.05, release: 0.01 },
+    }).connect(master);
+    hat.volume.value = -16 + level;
+    return (t, v = 1) => hat.triggerAttackRelease(250, '32n', slot(hat, t), v);
+  },
+  openHat(level) {
+    const hat = new Tone.MetalSynth({
+      ...hatOptions,
+      envelope: { attack: 0.001, decay: 0.35, release: 0.1 },
+    }).connect(master);
+    hat.volume.value = -18 + level;
+    return (t, v = 1) => hat.triggerAttackRelease(250, '8n', slot(hat, t), v);
+  },
+  lowTom: tomVoice('A2'),
+  midTom: tomVoice('C3'),
+  highTom: tomVoice('E3'),
+  clave(level) {
+    const clave = new Tone.Synth({
+      oscillator: { type: 'triangle' },
+      envelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.01 },
+    }).connect(master);
+    clave.volume.value = -10 + level;
+    return (t, v = 1) => clave.triggerAttackRelease('E7', '32n', slot(clave, t), v);
+  },
+};
+
+// The kit the Drums zone plays, one hit per scan.
+const DRUMS = Object.fromEntries(Object.entries(DRUM_VOICES).map(([name, build]) => [name, build(0)]));
+
+const bass = new Tone.MonoSynth({
+  oscillator: { type: 'fatsawtooth', count: 2, spread: 20 },
+  envelope: { attack: 0.005, decay: 0.3, sustain: 0.7, release: 0.25 },
+  filterEnvelope: { attack: 0.005, decay: 0.3, sustain: 0.35, release: 0.25, baseFrequency: 150, octaves: 3.5 },
+}).connect(master);
+bass.volume.value = -10;
 
 // Round-robin Synths instead of Tone.PolySynth: with lookAhead 0, PolySynth plays future notes late and unevenly.
 function voicePool(size, options, destination, volume) {
@@ -126,45 +167,125 @@ function voicePool(size, options, destination, volume) {
   };
 }
 
-const playChordNote = voicePool(9, {
-  oscillator: { type: 'fatsawtooth', count: 3, spread: 30 },
-  envelope: { attack: 0.005, decay: 0.3, sustain: 0.2, release: 0.3 },
-}, reverb, -16);
-
 const playLead = voicePool(6, {
   oscillator: { type: 'fatsawtooth', count: 3, spread: 40 },
   envelope: { attack: 0.005, decay: 0.2, sustain: 0.35, release: 0.3 },
 }, leadDelay, -14);
 
-const DRUMS = {
-  kick: (t) => kick.triggerAttackRelease('A1', '8n', slot(kick, t)),
-  hardKick: (t) => hardKick.triggerAttackRelease('A1', '8n', slot(hardKick, t)),
-  snare: (t) => {
-    snareNoise.triggerAttackRelease('16n', slot(snareNoise, t));
-    snareBody.triggerAttackRelease('G3', '16n', slot(snareBody, t));
-  },
-  // Three bursts a few ms apart is what makes a clap sound like hands, not hiss.
-  clap: (t) => {
-    const start = slot(clap, t, 0.022);
-    [0, 0.011, 0.022].forEach((offset) => clap.triggerAttackRelease('32n', start + offset));
-  },
-  closedHat: (t) => closedHat.triggerAttackRelease(250, '32n', slot(closedHat, t)),
-  openHat: (t) => openHat.triggerAttackRelease(250, '8n', slot(openHat, t)),
-  lowTom: (t) => tom.triggerAttackRelease('A2', '8n', slot(tom, t)),
-  midTom: (t) => tom.triggerAttackRelease('C3', '8n', slot(tom, t)),
-  highTom: (t) => tom.triggerAttackRelease('E3', '8n', slot(tom, t)),
-  clave: (t) => clave.triggerAttackRelease('E7', '32n', slot(clave, t)),
-};
+// Chord pad: two sets of voices, swapped on every change, so the old chord's
+// release tail rings out instead of being cut off by the new chord.
+const CHORD_NOTES = Math.max(...WALL.zones.find((z) => z.id === 'chords').triggers.map((t) => t.chord.length));
+const padFilter = new Tone.Filter(2400, 'lowpass').connect(reverb);
+const padSets = [0, 1].map(() => Array.from({ length: CHORD_NOTES }, () => {
+  const voice = new Tone.Synth({
+    oscillator: { type: 'fatsawtooth', count: 3, spread: 30 },
+    envelope: { attack: 0.01, decay: 0.4, sustain: 0.6, release: 1.2 },
+  }).connect(padFilter);
+  voice.volume.value = -17;
+  return voice;
+}));
+let nextPadSet = 0;
+let heldChord = null; // { code, label, color, voices } while a chord is ringing
+
+// A chord rings until the same chord is scanned again, or another chord replaces it.
+function playChord(trig, color, t) {
+  const previous = heldChord;
+  previous?.voices.forEach((voice) => voice.triggerRelease(slot(voice, t)));
+
+  if (previous?.code === trig.code) {
+    bass.triggerRelease(slot(bass, t));
+    heldChord = null;
+    return 'off';
+  }
+
+  const voices = padSets[nextPadSet];
+  nextPadSet = 1 - nextPadSet;
+  trig.chord.forEach((note, i) => voices[i].triggerAttack(note, slot(voices[i], t)));
+  bass.triggerAttack(trig.bass, slot(bass, t));
+  heldChord = { code: trig.code, label: trig.label, color, voices };
+  return 'held';
+}
 
 function soundFor(zone, trig) {
   if (zone.id === 'drums') return DRUMS[trig.voice];
-  if (zone.id === 'chords') {
-    return (t) => {
-      bass.triggerAttackRelease(trig.bass, '8n', slot(bass, t));
-      trig.chord.forEach((note) => playChordNote(note, '8n', t));
-    };
-  }
+  if (zone.id === 'loops') return makeLoop(zone, trig);
+  if (zone.id === 'chords') return (t) => playChord(trig, zone.color, t);
   return (t) => playLead(trig.note, '8n', t);
+}
+
+
+// ----------------------------------------------------------------------------
+// 1b. DRUM LOOPS — scan to start, scan again to drop; always locked to the bar
+// ----------------------------------------------------------------------------
+
+// Transport callbacks fire late with lookAhead 0, so loops get their own small
+// scheduler: every 25ms it queues the next few 16th steps at their exact times.
+const STEP = Tone.Time('16n').toSeconds();
+const SCHEDULE_AHEAD = 0.1; // seconds of steps queued ahead of the audio clock
+const LOOP_LEVEL = -3;      // dB, so scanned hits stand out over the loops
+
+const loops = [];
+let gridStart = null; // audio time of step 0 (bar 1, beat 1), set when the clock starts
+let nextStep = 0;     // first step the scheduler hasn't queued yet
+
+const stepTime = (step) => gridStart + step * STEP;
+
+function makeLoop(zone, trig) {
+  const loop = {
+    label: trig.label,
+    pattern: trig.pattern,
+    color: trig.color ?? zone.color,
+    play: DRUM_VOICES[trig.voice](LOOP_LEVEL),
+    on: false,
+    queuedUntil: -Infinity, // time of the last step queued, so a quick off/on never doubles a hit
+    lastHit: 0,             // performance.now() of the last audible hit, for the on-screen pulse
+  };
+  loops.push(loop);
+  return (t) => toggleLoop(loop, t);
+}
+
+function queueStep(loop, step) {
+  const t = stepTime(step);
+  if (t <= loop.queuedUntil) return;
+  loop.queuedUntil = t;
+
+  const hit = loop.pattern[step % loop.pattern.length];
+  if (hit === '.') return;
+  loop.play(t, hit === 'X' ? 1 : 0.55);
+  Tone.Draw.schedule(() => {
+    loop.lastHit = performance.now();
+    if (hit === 'X') flash(loop.color, 0.15, ZONE_X.loops, 0.5);
+  }, t);
+}
+
+function scheduleLoops() {
+  const now = Tone.context.currentTime;
+  // After a stall (tab hidden, laptop asleep) jump ahead rather than blasting every missed step at once.
+  if (stepTime(nextStep) < now) nextStep = Math.ceil((now - gridStart) / STEP);
+  while (stepTime(nextStep) < now + SCHEDULE_AHEAD) {
+    for (const loop of loops) {
+      if (loop.on) queueStep(loop, nextStep);
+    }
+    nextStep++;
+  }
+}
+
+function toggleLoop(loop, t) {
+  loop.on = !loop.on;
+  // The scheduler is already queued a little ahead: catch a new loop up from its scan time.
+  if (loop.on && gridStart !== null) {
+    for (let step = Math.max(0, Math.ceil((t - gridStart) / STEP - 1e-6)); step < nextStep; step++) {
+      queueStep(loop, step);
+    }
+  }
+  return loop.on ? 'on' : 'off';
+}
+
+function startClock() {
+  gridStart = Tone.now() + 0.05;
+  nextStep = 0;
+  Tone.Transport.start(gridStart);
+  Tone.context.setInterval(scheduleLoops, 0.025);
 }
 
 
@@ -173,8 +294,8 @@ function soundFor(zone, trig) {
 // ----------------------------------------------------------------------------
 
 // Where each zone's flashes burst on screen, mirroring the wall left to right.
-const ZONE_X = { drums: 0.2, chords: 0.5, melody: 0.8 };
-const ZONE_POWER = { drums: 0.7, chords: 0.85, melody: 0.55 };
+const ZONE_X = Object.fromEntries(WALL.zones.map((zone, i) => [zone.id, (i + 0.5) / WALL.zones.length]));
+const ZONE_POWER = { drums: 0.7, loops: 0.5, chords: 0.85, melody: 0.55 };
 
 const TRIGGER_MAP = {};
 for (const zone of WALL.zones) {
@@ -209,7 +330,7 @@ const audioGateBtn = document.getElementById('audio-gate-btn');
 
 audioGateBtn.addEventListener('click', async () => {
   await Tone.start();
-  Tone.Transport.start();
+  startClock();
   audioGate.classList.add('hidden');
 });
 
@@ -299,13 +420,14 @@ function handleScan(text, typingMs) {
   const time = scanTime();
   for (const code of codes) {
     const mapping = TRIGGER_MAP[code];
+    let state; // held chords and loops report what the scan did, e.g. 'on' / 'off'
     try {
-      mapping.sound(time);
+      state = mapping.sound(time);
     } catch (err) {
       console.error('Trigger sound failed for', code, err);
     }
     Tone.Draw.schedule(() => flash(mapping.color, mapping.power, mapping.x, mapping.y), time);
-    logScan(code, true, mapping.label, typingMs);
+    logScan(code, true, state ? `${mapping.label} · ${state}` : mapping.label, typingMs);
   }
 }
 
@@ -371,12 +493,44 @@ function flash(color, power = 0.6, x = 0.5, y = 0.5) {
 }
 
 // Read straight off the clock each frame, so the pulse can't drift from the grid scans snap to.
-function drawBeat() {
+function beatPhase() {
   const running = Tone.Transport.state === 'started';
   const beats = Tone.Transport.ticks / Tone.Transport.PPQ;
-  const beat = running ? Math.floor(beats) % 4 : -1;
-  const fade = running ? Math.max(0, 1 - (beats % 1) * 2.5) : 0;
+  return {
+    beat: running ? Math.floor(beats) % 4 : -1,
+    fade: running ? Math.max(0, 1 - (beats % 1) * 2.5) : 0, // 1 on the beat, fading out before the next
+  };
+}
 
+// What's already playing, so whoever walks up next can see it: the held chord glows, running loops are listed.
+function drawStatus(now, fade) {
+  const labelY = canvas.height - 90;
+  ctx.textAlign = 'center';
+
+  if (heldChord) {
+    const cx = ZONE_X.chords * canvas.width;
+    const cy = canvas.height / 2;
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, canvas.height * 0.6);
+    glow.addColorStop(0, withAlpha(heldChord.color, 0.12 + 0.08 * fade));
+    glow.addColorStop(1, withAlpha(heldChord.color, 0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.font = 'bold 56px "Courier New", monospace';
+    ctx.fillStyle = withAlpha(heldChord.color, 0.9);
+    ctx.fillText(heldChord.label, cx, labelY);
+  }
+
+  ctx.font = 'bold 22px "Courier New", monospace';
+  const lx = ZONE_X.loops * canvas.width;
+  loops.filter((loop) => loop.on).forEach((loop, i) => {
+    const sinceHit = Math.max(0, (now - loop.lastHit) / 150);
+    ctx.fillStyle = withAlpha(loop.color, 0.45 + 0.55 * Math.max(0, 1 - sinceHit));
+    ctx.fillText(loop.label, lx, labelY - i * 30);
+  });
+}
+
+function drawBeat({ beat, fade }) {
   ctx.strokeStyle = `rgba(255, 255, 255, ${0.12 * fade * (beat === 0 ? 1.6 : 1)})`;
   ctx.lineWidth = 12;
   ctx.strokeRect(6, 6, canvas.width - 12, canvas.height - 12);
@@ -426,7 +580,9 @@ function drawFrame() {
     }
   }
 
-  drawBeat();
+  const phase = beatPhase();
+  drawStatus(now, phase.fade);
+  drawBeat(phase);
 }
 requestAnimationFrame(drawFrame);
 
