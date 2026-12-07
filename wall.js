@@ -9,33 +9,21 @@ const WALL = {
     {
       id: 'drums',
       name: 'Drums',
-      hint: 'One hit per scan',
-      color: '#ff3b5c',
-      triggers: [
-        { code: '1', label: 'Kick', voice: 'kick', color: '#ff3b5c', power: 1.0 },
-        { code: '2', label: 'Hard Kick', voice: 'hardKick', color: '#ff1f1f', power: 1.0 },
-        { code: '3', label: 'Snare', voice: 'snare', color: '#ffd23f', power: 0.8 },
-        { code: '4', label: 'Clap', voice: 'clap', color: '#ffb13f', power: 0.75 },
-        { code: '5', label: 'Closed Hat', voice: 'closedHat', color: '#fff27a', power: 0.3 },
-        { code: '6', label: 'Open Hat', voice: 'openHat', color: '#fff6b0', power: 0.45 },
-        { code: '7', label: 'Low Tom', voice: 'lowTom', color: '#ff7a3f', power: 0.7 },
-        { code: '8', label: 'Mid Tom', voice: 'midTom', color: '#ff8f57', power: 0.6 },
-        { code: '9', label: 'High Tom', voice: 'highTom', color: '#ffa570', power: 0.5 },
-        { code: '0', label: 'Clave', voice: 'clave', color: '#ffe9c4', power: 0.35 },
-      ],
-    },
-    {
-      id: 'loops',
-      name: 'Drum Loops',
       hint: 'Scan to start a loop, scan again to drop it',
-      color: '#3f8cff',
-      // One bar of 16th notes: X = accented hit, x = soft hit, . = rest. Loops stay locked to the bar.
+      color: '#ff3b5c',
+      // Every drum is a loop. Pattern = one bar of 16th notes, beats at 1 . . . 2 . . . 3 . . . 4 . . .
+      // X = accented hit, x = soft hit, . = rest. Loops stay locked to the bar, so any mix lines up.
       triggers: [
-        { code: 'b', label: 'Kick Loop', voice: 'kick', pattern: 'X...X...X...X...' },
-        { code: 'w', label: 'Offbeat Hat', voice: 'openHat', pattern: '..X...X...X...X.' },
-        { code: 'x', label: 'Hat Roll', voice: 'closedHat', pattern: 'xxXxxxXxxxXxxxXx' },
-        { code: 'y', label: 'Clap Loop', voice: 'clap', pattern: '....X.......X...' },
-        { code: 'z', label: 'Bounce Perc', voice: 'clave', pattern: 'X..x..x.X..x..x.' },
+        { code: '1', label: 'Kick', voice: 'kick', color: '#ff3b5c', power: 1.0, pattern: 'X...X...X...X...' },
+        { code: '2', label: 'Hard Kick', voice: 'hardKick', color: '#ff1f1f', power: 1.0, pattern: 'X...X...X...X...' },
+        { code: '3', label: 'Snare', voice: 'snare', color: '#ffd23f', power: 0.8, pattern: '....X..x.x..X..x' },
+        { code: '4', label: 'Clap', voice: 'clap', color: '#ffb13f', power: 0.75, pattern: '........X.......' },
+        { code: '5', label: 'Closed Hat', voice: 'closedHat', color: '#fff27a', power: 0.3, pattern: '..X...X...X...X.' },
+        { code: '6', label: 'Open Hat', voice: 'openHat', color: '#fff6b0', power: 0.45, pattern: 'x.X.x.X.x.X.x.X.' },
+        { code: '7', label: 'Low Tom', voice: 'lowTom', color: '#ff7a3f', power: 0.7, pattern: 'X.....X.....X...' },
+        { code: '8', label: 'Mid Tom', voice: 'midTom', color: '#ff8f57', power: 0.6, pattern: '...X.....X......' },
+        { code: '9', label: 'High Tom', voice: 'highTom', color: '#ffa570', power: 0.5, pattern: '.....X.....X..X.' },
+        { code: '0', label: 'Clave', voice: 'clave', color: '#ffe9c4', power: 0.35, pattern: 'X..x..x...x.x...' },
       ],
     },
     {

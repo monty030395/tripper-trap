@@ -12,7 +12,7 @@
 //    screen that they're running the latest code and not a cached copy.
 // ----------------------------------------------------------------------------
 
-const APP_VERSION = 'v0.5-spike · 2026-12-07 · held chords + drum loops';
+const APP_VERSION = 'v0.6-spike · 2026-12-07 · every drum is a loop';
 document.getElementById('app-version').textContent = APP_VERSION;
 
 
@@ -142,9 +142,6 @@ const DRUM_VOICES = {
   },
 };
 
-// The kit the Drums zone plays, one hit per scan.
-const DRUMS = Object.fromEntries(Object.entries(DRUM_VOICES).map(([name, build]) => [name, build(0)]));
-
 const bass = new Tone.MonoSynth({
   oscillator: { type: 'fatsawtooth', count: 2, spread: 20 },
   envelope: { attack: 0.005, decay: 0.3, sustain: 0.7, release: 0.25 },
@@ -207,8 +204,7 @@ function playChord(trig, color, t) {
 }
 
 function soundFor(zone, trig) {
-  if (zone.id === 'drums') return DRUMS[trig.voice];
-  if (zone.id === 'loops') return makeLoop(zone, trig);
+  if (zone.id === 'drums') return makeLoop(zone, trig);
   if (zone.id === 'chords') return (t) => playChord(trig, zone.color, t);
   return (t) => playLead(trig.note, '8n', t);
 }
@@ -222,7 +218,6 @@ function soundFor(zone, trig) {
 // scheduler: every 25ms it queues the next few 16th steps at their exact times.
 const STEP = Tone.Time('16n').toSeconds();
 const SCHEDULE_AHEAD = 0.1; // seconds of steps queued ahead of the audio clock
-const LOOP_LEVEL = -3;      // dB, so scanned hits stand out over the loops
 
 const loops = [];
 let gridStart = null; // audio time of step 0 (bar 1, beat 1), set when the clock starts
@@ -235,7 +230,8 @@ function makeLoop(zone, trig) {
     label: trig.label,
     pattern: trig.pattern,
     color: trig.color ?? zone.color,
-    play: DRUM_VOICES[trig.voice](LOOP_LEVEL),
+    zone: zone.id,
+    play: DRUM_VOICES[trig.voice](0),
     on: false,
     queuedUntil: -Infinity, // time of the last step queued, so a quick off/on never doubles a hit
     lastHit: 0,             // performance.now() of the last audible hit, for the on-screen pulse
@@ -254,7 +250,7 @@ function queueStep(loop, step) {
   loop.play(t, hit === 'X' ? 1 : 0.55);
   Tone.Draw.schedule(() => {
     loop.lastHit = performance.now();
-    if (hit === 'X') flash(loop.color, 0.15, ZONE_X.loops, 0.5);
+    if (hit === 'X') flash(loop.color, 0.15, ZONE_X[loop.zone], 0.5);
   }, t);
 }
 
@@ -295,7 +291,7 @@ function startClock() {
 
 // Where each zone's flashes burst on screen, mirroring the wall left to right.
 const ZONE_X = Object.fromEntries(WALL.zones.map((zone, i) => [zone.id, (i + 0.5) / WALL.zones.length]));
-const ZONE_POWER = { drums: 0.7, loops: 0.5, chords: 0.85, melody: 0.55 };
+const ZONE_POWER = { drums: 0.7, chords: 0.85, melody: 0.55 };
 
 const TRIGGER_MAP = {};
 for (const zone of WALL.zones) {
@@ -522,11 +518,10 @@ function drawStatus(now, fade) {
   }
 
   ctx.font = 'bold 22px "Courier New", monospace';
-  const lx = ZONE_X.loops * canvas.width;
   loops.filter((loop) => loop.on).forEach((loop, i) => {
     const sinceHit = Math.max(0, (now - loop.lastHit) / 150);
     ctx.fillStyle = withAlpha(loop.color, 0.45 + 0.55 * Math.max(0, 1 - sinceHit));
-    ctx.fillText(loop.label, lx, labelY - i * 30);
+    ctx.fillText(loop.label, ZONE_X[loop.zone] * canvas.width, labelY - i * 30);
   });
 }
 
