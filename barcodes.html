@@ -79,6 +79,12 @@
       margin-bottom: 8px;
     }
 
+    /* Stop barcodes get their own full-width row at the bottom of their zone. */
+    .card.stop {
+      grid-column: 1 / -1;
+      border-top-color: #111;
+    }
+
     .card svg {
       max-width: 100%;
     }
@@ -87,6 +93,10 @@
       font-size: 0.75rem;
       opacity: 0.5;
       margin-top: 4px;
+    }
+
+    @page {
+      size: A4;
     }
 
     @media print {
@@ -149,7 +159,7 @@
 
       for (const trig of zone.triggers) {
         const card = document.createElement('div');
-        card.className = 'card';
+        card.className = trig.stop ? 'card stop' : 'card';
 
         const label = document.createElement('div');
         label.className = 'label';

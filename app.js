@@ -12,7 +12,7 @@
 //    screen that they're running the latest code and not a cached copy.
 // ----------------------------------------------------------------------------
 
-const APP_VERSION = 'v0.8-spike · 2026-12-07 · stop all';
+const APP_VERSION = 'v0.9-spike · 2026-12-15 · stop per zone';
 document.getElementById('app-version').textContent = APP_VERSION;
 
 
@@ -210,7 +210,7 @@ function playChord(trig, color, t) {
 }
 
 function soundFor(zone, trig) {
-  if (trig.stop) return stopAll;
+  if (trig.stop) return (t) => stopZone(trig.stop, t);
   if (zone.id === 'drums') return makeLoop(zone, trig);
   if (zone.id === 'chords') return (t) => playChord(trig, zone.color, t);
   return (t) => playLead(trig.note, '8n', t);
@@ -284,11 +284,20 @@ function toggleLoop(loop, t) {
   return loop.on ? 'on' : 'off';
 }
 
-// The panic button: drops every loop and the held chord. Hits already queued (under 0.1s) still play.
+// Panic buttons, one per zone: Stop Drums drops every loop, Stop Chords releases the held chord.
+// Loop hits already queued (under 0.1s ahead) still play.
+const STOPPERS = {
+  drums: () => { for (const loop of loops) loop.on = false; },
+  chords: (t) => releaseChord(t),
+};
+
+function stopZone(zoneId, t) {
+  STOPPERS[zoneId](t);
+  return 'all off';
+}
+
 function stopAll(t) {
-  for (const loop of loops) loop.on = false;
-  releaseChord(t);
-  return 'everything off';
+  Object.values(STOPPERS).forEach((stop) => stop(t));
 }
 
 function startClock() {
@@ -385,9 +394,11 @@ document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.altKey || e.metaKey) return;
 
   if (e.key === 'Escape') {
-    // Same as scanning Stop All, for whoever's at the laptop.
+    // Stops both zones at once, for whoever's at the laptop.
     scanBuffer = '';
-    handleScan(STOP_ALL.code, 0);
+    stopAll(scanTime());
+    flash('#ffffff', 0.6);
+    logScan('Esc', true, 'Stop Drums + Stop Chords', 0);
   } else if (e.key === 'Enter') {
     submitScan(scanBuffer);
   } else if (e.key === 'Backspace') {

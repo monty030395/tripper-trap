@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tripper Trap — Wall Posters</title>
   <style>
-    /* One barcode per A4 landscape page, for the real wall. Generated from wall.js. */
+    /* One barcode per A4 landscape page, for the real wall (or two A5 halves per page with ?a5). Generated from wall.js. */
     @page {
       size: A4 landscape;
       margin: 0;
@@ -82,6 +82,34 @@
       opacity: 0.5;
     }
 
+    /* posters.html?a5 — each barcode on an A5 half, two per A4 portrait page, with a dashed cut line.
+       The barcode stays the same 99mm as the A4 posters, so it scans the same. */
+    .a5 .poster {
+      width: 210mm;
+      height: 148.4mm; /* a hair under half of A4, so rounding never spills a blank page */
+      padding: 0 12mm 7mm;
+      break-after: auto;
+    }
+
+    .a5 .poster:nth-child(odd) { border-bottom: 0.3mm dashed #999; }
+    .a5 .poster:nth-child(even) { break-after: page; }
+    .a5 .poster:last-child { break-after: auto; }
+
+    .a5 .zone {
+      margin: 0 -12mm 4mm;
+      height: 11mm;
+      padding: 0 12mm;
+      font-size: 13pt;
+    }
+
+    .a5 .label {
+      font-size: 44pt;
+      margin: 2mm 0 5mm;
+    }
+
+    .a5 .hint { font-size: 14pt; }
+    .a5 .code { right: 12mm; bottom: 4mm; }
+
     @media print {
       body { background: #fff; }
       .poster { margin: 0; }
@@ -95,6 +123,14 @@
   <script src="wall.js"></script>
   <script>
     const postersEl = document.getElementById('posters');
+
+    if (new URLSearchParams(location.search).has('a5')) {
+      document.documentElement.classList.add('a5');
+      document.title = 'Tripper Trap — A5 Barcodes';
+      const page = document.createElement('style');
+      page.textContent = '@page { size: A4 portrait; margin: 0; }';
+      document.head.append(page);
+    }
 
     for (const zone of WALL.zones) {
       for (const trig of zone.triggers) {
@@ -114,7 +150,7 @@
 
         const hint = document.createElement('div');
         hint.className = 'hint';
-        hint.textContent = trig.stop ? 'Stops every drum loop and the held chord' : zone.hint;
+        hint.textContent = trig.hint ?? zone.hint;
 
         const code = document.createElement('div');
         code.className = 'code';
