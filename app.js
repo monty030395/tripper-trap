@@ -12,7 +12,7 @@
 //    screen that they're running the latest code and not a cached copy.
 // ----------------------------------------------------------------------------
 
-const APP_VERSION = 'v0.9-spike · 2026-12-15 · stop per zone';
+const APP_VERSION = 'v0.9.1-spike · 2026-12-18 · scanners work without dev mode';
 document.getElementById('app-version').textContent = APP_VERSION;
 
 
@@ -348,6 +348,10 @@ const audioGate = document.getElementById('audio-gate');
 const audioGateBtn = document.getElementById('audio-gate-btn');
 
 audioGateBtn.addEventListener('click', async () => {
+  // The gate only fades out, so without this the Start button keeps keyboard focus:
+  // scanner keys would be ignored (see isIgnorableTarget) and each scan's Enter would click Start again.
+  audioGateBtn.disabled = true;
+  audioGateBtn.blur();
   await Tone.start();
   startClock();
   audioGate.classList.add('hidden');
@@ -368,7 +372,9 @@ const devSendBtn = document.getElementById('dev-send-btn');
 
 devToggle.addEventListener('change', () => {
   devControls.hidden = !devToggle.checked;
+  // Unticked: drop focus off the checkbox, or the scanner's keys would be ignored.
   if (devToggle.checked) devInput.focus();
+  else devToggle.blur();
 });
 
 function isIgnorableTarget(target) {
@@ -419,7 +425,11 @@ function syncDevInput() {
 }
 
 // "Send" button simulates pressing Enter using whatever is in the text box.
-devSendBtn.addEventListener('click', () => submitScan(devInput.value));
+// Focus goes back to the text box, so the next scan (typed or real) isn't swallowed by the button.
+devSendBtn.addEventListener('click', () => {
+  submitScan(devInput.value);
+  devInput.focus();
+});
 
 
 // ----------------------------------------------------------------------------
