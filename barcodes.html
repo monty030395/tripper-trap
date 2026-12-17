@@ -132,6 +132,38 @@
   <!-- JsBarcode from CDN, no build step — same philosophy as the main app -->
   <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
   <script src="wall.js"></script>
+  <!-- Kept inline on purpose: if wall.js is missing, a shared helper file would be missing too. -->
+  <script>
+    (function () {
+      const problems = [];
+      if (typeof WALL === 'undefined') {
+        problems.push(
+          'wall.js did not load, so there are no barcodes to draw. ' +
+          'If you opened this page from inside a zip, right-click the zip, choose Extract All, ' +
+          'then open this file from the extracted folder. Keep it next to wall.js.'
+        );
+      }
+      if (typeof JsBarcode === 'undefined') {
+        problems.push('The barcode library did not load from the internet. Check the connection, then reload.');
+      }
+      if (!problems.length) return;
+
+      const box = document.createElement('div');
+      box.setAttribute('role', 'alert');
+      box.style.cssText =
+        'margin: 24px auto; max-width: 900px; padding: 16px 20px; background: #fff0f0; color: #a00000; ' +
+        'border: 3px solid #d00000; border-radius: 8px; font: bold 1.1rem/1.5 "Courier New", monospace; ' +
+        'print-color-adjust: exact; -webkit-print-color-adjust: exact;';
+      box.innerHTML = '<div style="font-size: 1.4rem; margin-bottom: 8px;">NO BARCODES: THIS PAGE CANNOT PRINT YET</div>';
+      for (const text of problems) {
+        const line = document.createElement('p');
+        line.style.margin = '0 0 8px';
+        line.textContent = text;
+        box.appendChild(line);
+      }
+      document.body.prepend(box);
+    })();
+  </script>
   <script>
     const wallEl = document.getElementById('wall');
 
