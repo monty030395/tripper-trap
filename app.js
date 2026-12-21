@@ -12,7 +12,7 @@
 //    screen that they're running the latest code and not a cached copy.
 // ----------------------------------------------------------------------------
 
-const APP_VERSION = 'v0.9.1-spike · 2026-12-18 · scanners work without dev mode';
+const APP_VERSION = 'v0.10-spike · 2026-12-21 · riffs + solo notes';
 document.getElementById('app-version').textContent = APP_VERSION;
 
 
@@ -158,17 +158,26 @@ function voicePool(size, options, destination, volume) {
     return voice;
   });
   let next = 0;
-  return (note, duration, t) => {
+  // Returns the voice and its exact start time, so a queued note can still be retuned before it sounds.
+  return (note, duration, t, velocity = 1) => {
     const voice = voices[next];
     next = (next + 1) % size;
-    voice.triggerAttackRelease(note, duration, slot(voice, t));
+    const at = slot(voice, t);
+    voice.triggerAttackRelease(note, duration, at, velocity);
+    return { voice, at };
   };
 }
 
 const playLead = voicePool(6, {
   oscillator: { type: 'fatsawtooth', count: 3, spread: 40 },
   envelope: { attack: 0.005, decay: 0.2, sustain: 0.35, release: 0.3 },
-}, leadDelay, -14);
+}, leadDelay, -3);
+
+// Riffs are plucky and sit under the solo notes, so a player stands out over them.
+const playPluck = voicePool(6, {
+  oscillator: { type: 'fatsawtooth', count: 2, spread: 20 },
+  envelope: { attack: 0.003, decay: 0.16, sustain: 0.1, release: 0.15 },
+}, new Tone.Filter(3000, 'lowpass').connect(leadDelay), -5);
 
 // Chord pad: two sets of voices, swapped on every change, so the old chord's
 // release tail rings out instead of being cut off by the new chord.
@@ -206,6 +215,7 @@ function playChord(trig, color, t) {
   trig.chord.forEach((note, i) => voices[i].triggerAttack(note, slot(voices[i], t)));
   bass.triggerAttack(trig.bass, slot(bass, t));
   heldChord = { code: trig.code, label: trig.label, color, voices };
+  setHarmony(trig.chord, t);
   return 'held';
 }
 
@@ -213,12 +223,13 @@ function soundFor(zone, trig) {
   if (trig.stop) return (t) => stopZone(trig.stop, t);
   if (zone.id === 'drums') return makeLoop(zone, trig);
   if (zone.id === 'chords') return (t) => playChord(trig, zone.color, t);
-  return (t) => playLead(trig.note, '8n', t);
+  if (trig.riff) return makeRiff(zone, trig);
+  return (t) => playSolo(trig.note, t);
 }
 
 
 // ----------------------------------------------------------------------------
-// 1b. DRUM LOOPS — scan to start, scan again to drop; always locked to the bar
+// 1b. LOOPS (drums and riffs) — scan to start, scan again to drop; always locked to the bar
 // ----------------------------------------------------------------------------
 
 // Transport callbacks fire late with lookAhead 0, so loops get their own small
@@ -233,18 +244,30 @@ let nextStep = 0;     // first step the scheduler hasn't queued yet
 const stepTime = (step) => gridStart + step * STEP;
 
 function makeLoop(zone, trig) {
+  const drum = DRUM_VOICES[trig.voice](0);
+  const loop = addLoop(zone, trig, {
+    pattern: trig.pattern,
+    play: (t, hit) => drum(t, hit === 'X' ? 1 : 0.55),
+    flashY: (hit) => (hit === 'X' ? 0.5 : null),
+  });
+  return (t) => toggleLoop(loop, t);
+}
+
+// play(t, hit) sounds one pattern character; flashY(hit) is where it bursts on screen (null = no burst).
+function addLoop(zone, trig, { pattern, play, flashY }) {
   const loop = {
     label: trig.label,
-    pattern: trig.pattern,
+    pattern,
     color: trig.color ?? zone.color,
     zone: zone.id,
-    play: DRUM_VOICES[trig.voice](0),
+    play,
+    flashY,
     on: false,
     queuedUntil: -Infinity, // time of the last step queued, so a quick off/on never doubles a hit
     lastHit: 0,             // performance.now() of the last audible hit, for the on-screen pulse
   };
   loops.push(loop);
-  return (t) => toggleLoop(loop, t);
+  return loop;
 }
 
 function queueStep(loop, step) {
@@ -254,10 +277,11 @@ function queueStep(loop, step) {
 
   const hit = loop.pattern[step % loop.pattern.length];
   if (hit === '.') return;
-  loop.play(t, hit === 'X' ? 1 : 0.55);
+  loop.play(t, hit);
   Tone.Draw.schedule(() => {
     loop.lastHit = performance.now();
-    if (hit === 'X') flash(loop.color, 0.15, ZONE_X[loop.zone], 0.5);
+    const y = loop.flashY(hit);
+    if (y !== null) flash(loop.color, 0.15, ZONE_X[loop.zone], y);
   }, t);
 }
 
@@ -269,6 +293,7 @@ function scheduleLoops() {
     for (const loop of loops) {
       if (loop.on) queueStep(loop, nextStep);
     }
+    queueSoloStep(nextStep);
     nextStep++;
   }
 }
@@ -284,11 +309,15 @@ function toggleLoop(loop, t) {
   return loop.on ? 'on' : 'off';
 }
 
-// Panic buttons, one per zone: Stop Drums drops every loop, Stop Chords releases the held chord.
-// Loop hits already queued (under 0.1s ahead) still play.
+function dropLoops(zoneId) {
+  for (const loop of loops) if (loop.zone === zoneId) loop.on = false;
+}
+
+// Panic buttons, one per zone. Hits already queued (under 0.1s ahead) still play.
 const STOPPERS = {
-  drums: () => { for (const loop of loops) loop.on = false; },
+  drums: () => dropLoops('drums'),
   chords: (t) => releaseChord(t),
+  melody: () => { dropLoops('melody'); solo = null; },
 };
 
 function stopZone(zoneId, t) {
@@ -309,6 +338,90 @@ function startClock() {
 
 
 // ----------------------------------------------------------------------------
+// 1c. MELODY — riffs do the heavy lifting; solo notes reward good ears and timing
+// ----------------------------------------------------------------------------
+
+// The chord the melody follows: the last one scanned, even after it's stopped. Starts on Am.
+let harmony = WALL.zones.find((z) => z.id === 'chords').triggers[0].chord;
+
+const pitchClass = (note) => note.replace(/\d+$/, '');
+const fitsHarmony = (note) => harmony.some((chordNote) => pitchClass(chordNote) === pitchClass(note));
+
+// 0 1 2 = the chord's notes an octave above the pad, 3 4 5 = the octave above that.
+function chordTone(degree) {
+  const octave = 1 + Math.floor(degree / harmony.length);
+  return Tone.Frequency(harmony[degree % harmony.length]).transpose(12 * octave).toNote();
+}
+
+// Notes queued but not yet sounding: { voice, at, step, degree }.
+let queuedRiff = [];
+let queuedSolo = [];
+const stillAhead = (hits) => hits.filter((hit) => hit.at > Tone.context.currentTime);
+
+// Riff notes are queued up to 0.1s ahead, so any that land on or after the change get retuned to the new chord.
+function setHarmony(chord, t) {
+  harmony = chord;
+  for (const hit of queuedRiff) {
+    if (hit.at >= t - 1e-6) hit.voice.setNote(chordTone(hit.degree), hit.at);
+  }
+}
+
+function makeRiff(zone, trig) {
+  const riff = addLoop(zone, trig, {
+    pattern: trig.riff,
+    play: (t, hit) => {
+      const degree = Number(hit);
+      queuedRiff = [...stillAhead(queuedRiff), { ...playPluck(chordTone(degree), '16n', t), degree }];
+    },
+    flashY: (hit) => 0.7 - 0.08 * Number(hit),
+  });
+  // One riff at a time: starting one takes over from whichever is running.
+  return (t) => {
+    if (!riff.on) dropLoops(zone.id);
+    return toggleLoop(riff, t);
+  };
+}
+
+// A solo note sounds the moment it's scanned (next 16th), so timing is up to the player.
+// If it's in the current chord it then rides this bar-locked rhythm for two beats;
+// if not, it plays once and dies away. A new note always takes over from the last one.
+const SOLO_RHYTHM = 'X..X..X.X..X..X.';
+const SOLO_STEPS = 8;
+const OFF_CHORD = 'off the chord, plays once';
+let solo = null; // { note, from } while a note is riding the rhythm
+
+function playSolo(note, t) {
+  const fits = fitsHarmony(note);
+  playLead(note, fits ? '8n' : '16n', t);
+  if (gridStart === null) return undefined;
+
+  queuedSolo = stillAhead(queuedSolo);
+  for (const hit of queuedSolo) {
+    if (hit.at >= t - 1e-6) hit.voice.setNote(note, hit.at);
+  }
+
+  const from = Math.round((t - gridStart) / STEP);
+  solo = fits ? { note, from } : null;
+  for (let step = from + 1; step < nextStep; step++) queueSoloStep(step);
+  return fits ? 'fits the chord' : OFF_CHORD;
+}
+
+function queueSoloStep(step) {
+  if (!solo) return;
+  const age = step - solo.from;
+  if (age > SOLO_STEPS) {
+    solo = null;
+    return;
+  }
+  // Leave a gap after the scanned hit, so an off-beat scan doesn't stutter into the rhythm.
+  if (age < 2 || SOLO_RHYTHM[step % SOLO_RHYTHM.length] === '.') return;
+  if (queuedSolo.some((hit) => hit.step === step)) return;
+  const hit = playLead(solo.note, '16n', stepTime(step), 0.8 * (1 - age / (SOLO_STEPS + 4)));
+  queuedSolo = [...stillAhead(queuedSolo), { ...hit, step }];
+}
+
+
+// ----------------------------------------------------------------------------
 // 2. TRIGGER MAP — built from WALL in wall.js; change the wall there.
 // ----------------------------------------------------------------------------
 
@@ -316,17 +429,19 @@ function startClock() {
 const ZONE_X = Object.fromEntries(WALL.zones.map((zone, i) => [zone.id, (i + 0.5) / WALL.zones.length]));
 const ZONE_POWER = { drums: 0.7, chords: 0.85, melody: 0.55 };
 
+// Higher solo notes burst higher up the screen.
+const soloNotes = WALL.zones.flatMap((zone) => zone.triggers).filter((trig) => trig.note).map((trig) => trig.note);
+const noteY = (note) => 0.8 - 0.6 * (soloNotes.indexOf(note) / (soloNotes.length - 1));
+
 const TRIGGER_MAP = {};
 for (const zone of WALL.zones) {
-  const last = zone.triggers.length - 1;
-  zone.triggers.forEach((trig, i) => {
+  zone.triggers.forEach((trig) => {
     TRIGGER_MAP[trig.code] = {
       label: trig.stop ? trig.label : `${trig.label} (${zone.name})`,
       color: trig.color ?? zone.color,
       power: trig.power ?? ZONE_POWER[zone.id],
       x: ZONE_X[zone.id],
-      // Higher melody notes burst higher up the screen.
-      y: zone.id === 'melody' ? 0.8 - 0.6 * (i / last) : 0.5,
+      y: trig.note ? noteY(trig.note) : 0.5,
       sound: soundFor(zone, trig),
     };
   });
@@ -400,11 +515,11 @@ document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.altKey || e.metaKey) return;
 
   if (e.key === 'Escape') {
-    // Stops both zones at once, for whoever's at the laptop.
+    // Stops every zone at once, for whoever's at the laptop.
     scanBuffer = '';
     stopAll(scanTime());
     flash('#ffffff', 0.6);
-    logScan('Esc', true, 'Stop Drums + Stop Chords', 0);
+    logScan('Esc', true, 'Stop everything', 0);
   } else if (e.key === 'Enter') {
     submitScan(scanBuffer);
   } else if (e.key === 'Backspace') {
@@ -461,7 +576,9 @@ function handleScan(text, typingMs) {
     } catch (err) {
       console.error('Trigger sound failed for', code, err);
     }
-    Tone.Draw.schedule(() => flash(mapping.color, mapping.power, mapping.x, mapping.y), time);
+    // A note that misses the chord gets a weak flash, so players can see which ones land.
+    const power = state === OFF_CHORD ? 0.1 : mapping.power;
+    Tone.Draw.schedule(() => flash(mapping.color, power, mapping.x, mapping.y), time);
     logScan(code, true, state ? `${mapping.label} · ${state}` : mapping.label, typingMs);
   }
 }
@@ -557,11 +674,25 @@ function drawStatus(now, fade) {
   }
 
   ctx.font = 'bold 22px "Courier New", monospace';
-  loops.filter((loop) => loop.on).forEach((loop, i) => {
+  // Each zone stacks its own list upwards; the melody's starts higher to clear the note guide.
+  const nextY = { drums: labelY, melody: labelY - 55 };
+  loops.filter((loop) => loop.on).forEach((loop) => {
     const sinceHit = Math.max(0, (now - loop.lastHit) / 150);
     ctx.fillStyle = withAlpha(loop.color, 0.45 + 0.55 * Math.max(0, 1 - sinceHit));
-    ctx.fillText(loop.label, ZONE_X[loop.zone] * canvas.width, labelY - i * 30);
+    ctx.fillText(loop.label, ZONE_X[loop.zone] * canvas.width, nextY[loop.zone]);
+    nextY[loop.zone] -= 30;
   });
+
+  // Note guide: which solo notes will take off over the current chord.
+  if (gridStart !== null) {
+    const names = [...new Set(soloNotes.filter(fitsHarmony).map(pitchClass))].join(' ');
+    const mx = ZONE_X.melody * canvas.width;
+    ctx.fillStyle = 'rgba(63, 255, 192, 0.9)';
+    ctx.font = 'bold 40px "Courier New", monospace';
+    ctx.fillText(names, mx, labelY);
+    ctx.font = '16px "Courier New", monospace';
+    ctx.fillText('notes that fit', mx, labelY + 24);
+  }
 }
 
 function drawBeat({ beat, fade }) {

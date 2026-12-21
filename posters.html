@@ -164,8 +164,13 @@
       document.head.append(page);
     }
 
+    // posters.html?a5&only=impt prints just those codes, for reprinting the few that changed.
+    const only = new URLSearchParams(location.search).get('only');
+
     for (const zone of WALL.zones) {
       for (const trig of zone.triggers) {
+        if (only && !only.includes(trig.code)) continue;
+
         const poster = document.createElement('section');
         poster.className = 'poster';
         poster.style.setProperty('--zone-color', zone.color);
