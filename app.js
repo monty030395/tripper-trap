@@ -12,7 +12,7 @@
 //    screen that they're running the latest code and not a cached copy.
 // ----------------------------------------------------------------------------
 
-const APP_VERSION = 'v0.10-spike · 2026-12-21 · riffs + solo notes';
+const APP_VERSION = 'v0.10.1-spike · 2026-12-21 · clean drums';
 document.getElementById('app-version').textContent = APP_VERSION;
 
 
@@ -34,7 +34,22 @@ const QUANTIZE = '16n';
 // Two scanners firing together interleave keystrokes; one-char codes let us split them back apart.
 const MAX_SIMULTANEOUS = 4;
 
-const master = new Tone.Limiter(-1).toDestination();
+// Everything meets here. Turned down first so stacked drums have headroom, then a limiter evens out
+// the loud moments, and a soft ceiling rounds off any drum hit too quick for the limiter to catch.
+// To make the whole thing louder, turn up the speakers, not HEADROOM_DB.
+const HEADROOM_DB = -9;
+const CEILING_FROM = 0.7; // below this level the ceiling leaves the sound untouched
+const CEILING_RANGE = 8;  // loudest input level the ceiling can handle
+
+const master = new Tone.Volume(HEADROOM_DB);
+const limiter = new Tone.Limiter(-3);
+const ceiling = new Tone.WaveShaper((x) => {
+  const level = Math.abs(x) * CEILING_RANGE;
+  if (level <= CEILING_FROM) return Math.sign(x) * level;
+  const room = 0.95 - CEILING_FROM;
+  return Math.sign(x) * (CEILING_FROM + room * Math.tanh((level - CEILING_FROM) / room));
+}, 16385);
+master.chain(limiter, new Tone.Gain(1 / CEILING_RANGE), ceiling, Tone.Destination);
 const reverb = new Tone.Reverb({ decay: 2.4, wet: 0.3 }).connect(master);
 const leadDelay = new Tone.PingPongDelay({ delayTime: '8n.', feedback: 0.3, wet: 0.25 }).connect(reverb);
 
